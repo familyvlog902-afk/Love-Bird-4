@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="bn" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Love Bird - Chat App</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FF4D8D',
+                        secondary: '#8B5CF6',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-storage-compat.js"></script>
+
+    <style>
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #FF4D8D;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-950 font-sans transition-colors duration-300">
+
+    <!-- WebRTC এর রিমোট ভয়েস প্লে করার জন্য অডিও প্লেয়ার -->
+    <audio id="remote-audio" autoplay></audio>
+
+    <div class="max-w-md mx-auto h-screen bg-white dark:bg-gray-900 shadow-2xl flex flex-col relative overflow-hidden">
+
+        <!-- ================= 1. SPLASH SCREEN ================= -->
+        <div id="splash-screen" class="absolute inset-0 bg-gradient-to-tr from-primary to-secondary z-50 flex flex-col justify-center items-center text-white transition-all duration-500">
+            <div class="animate-bounce mb-4 text-6xl">🕊️❤️</div>
+            <h1 class="text-3xl font-bold tracking-wider">Love Bird</h1>
+            <p class="text-sm opacity-80 mt-2">Connecting Hearts...</p>
+        </div>
+
+        <!-- ================= 2. AUTH SCREEN ================= -->
+        <div id="auth-screen" class="hidden flex-1 flex flex-col justify-center px-6 bg-white dark:bg-gray-900">
+            <div class="text-center mb-6">
+                <span class="text-5xl">🕊️</span>
+                <h2 class="text-2xl font-bold text-gray-800 dark:text-white mt-2" id="auth-title">Login to Love Bird</h2>
+            </div>
+            
+            <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-4">
+                <div id="name-field" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">আপনার নাম</label>
+                    <input type="text" id="auth-name" class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-transparent dark:text-white focus:outline-none focus:ring-primary focus:border-primary">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">ইমেইল</label>
+                    <input type="email" id="auth-email" required class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-transparent dark:text-white focus:outline-none focus:ring-primary focus:border-primary">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">পাসওয়ার্ড</label>
+                    <input type="password" id="auth-password" required class="mt-1 block w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md bg-transparent dark:text-white focus:outline-none focus:ring-primary focus:border-primary">
+                </div>
+                <button type="submit" id="auth-submit-btn" class="w-full bg-primary hover:bg-pink-600 text-white font-medium py-2 rounded-md transition duration-200">
+                    Login
+                </button>
+            </form>
+            
+            <div class="mt-4 text-center">
+                <button onclick="toggleAuthMode()" id="auth-toggle-btn" class="text-xs text-secondary hover:underline">নতুন অ্যাকাউন্ট তৈরি করুন (Sign Up)</button>
+            </div>
+        </div>
+
+        <!-- ================= MAIN APP INTERFACE ================= -->
+        <div id="main-app" class="hidden flex-1 flex flex-col h-full relative">
+
+            <!-- App Header -->
+            <header class="bg-gradient-to-r from-primary to-secondary text-white p-4 flex justify-between items-center shadow-md">
+                <div class="flex items-center space-x-2">
+                    <span class="text-2xl">🕊️</span>
+                    <span class="font-bold text-lg">Love Bird</span>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <button onclick="toggleDarkMode()" class="focus:outline-none">
+                        <i class="fas fa-moon text-lg dark:hidden"></i>
+                        <i class="fas fa-sun text-lg hidden dark:block"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Area -->
+            <main class="flex-1 overflow-y-auto custom-scrollbar bg-gray-50 dark:bg-gray-900 pb-16 relative">
+
+                <!-- USER STORIES ROW -->
+                <div id="screen-chat-list" class="p-4 space-y-4">
+                    <div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow-sm">
+                        <h4 class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2">স্টোরি সমূহ</h4>
+                        <div class="flex items-center space-x-4 overflow-x-auto py-1 custom-scrollbar" id="stories-container">
+                            <!-- Your Story Add Button -->
+                            <div class="flex flex-col items-center flex-shrink-0 cursor-pointer" onclick="openAddStoryModal()">
+                                <div class="relative w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center border-2 border-dashed border-primary">
+                                    <span class="text-xl text-primary font-bold">+</span>
+                                </div>
+                                <span class="text-[10px] mt-1 text-gray-500 dark:text-gray-400">My Story</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Daily Romantic Quote -->
+                    <div class="bg-pink-50 dark:bg-pink-950/30 p-3 rounded-lg border border-pink-100 dark:border-pink-900/50 flex items-start space-x-2">
+                        <span class="text-xl">🌹</span>
+                        <div>
+                            <p class="text-xs font-semibold text-primary">Daily Romantic Quote</p>
+                            <p class="text-xs text-gray-600 dark:text-gray-300 italic" id="daily-quote-box">"তোমাকে ভালোবেসে ফেলেছি, আমার জীবনের সেরা ভুল হতে পারে এটি!"</p>
+                        </div>
+                    </div>
+
+                    <h3 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">সাম্প্রতিক চ্যাট সমূহ</h3>
+                    
+                    <!-- Active Chat List -->
+                    <div id="active-chats-container" class="space-y-2">
+                        <p class="text-xs text-center text-gray-400 py-12">কোনো চ্যাট হিস্ট্রি নেই। নিচে ডান পাশের + বাটনে ক্লিক করে প্রথম চ্যাট শুরু করুন।</p>
+                    </div>
+
+                    <!-- Floating Action Button (FAB) -->
+                    <button onclick="openNewChatModal()" class="absolute bottom-20 right-4 bg-primary hover:bg-pink-600 text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 z-10">
+                        <i class="fas fa-plus text-lg"></i>
+                    </button>
+                </div>
+
+                <!-- ================= 4. LOVE NOTES SCREEN ================= -->
+                <div id="screen-love-notes" class="hidden p-4 space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800 dark:text-white flex items-center">💌 Love Notes</h3>
+                    <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow-sm border border-pink-200">
+                        <textarea id="love-note-input" rows="2" placeholder="একটি মিষ্টি নোট লিখুন..." class="w-full text-sm bg-transparent border-0 focus:ring-0 dark:text-white resize-none"></textarea>
+                        <div class="flex justify-between items-center mt-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                            <span class="text-xs text-gray-400">সর্বোচ্চ ১০০ অক্ষর</span>
+                            <button onclick="sendLoveNote()" class="bg-primary text-white px-3 py-1 rounded-full text-xs font-semibold hover:bg-pink-600">পাঠান</button>
+                        </div>
+                    </div>
+                    <div class="space-y-2" id="love-notes-list-container"></div>
+                </div>
+
+                <!-- ================= 5. PROFILE SCREEN ================= -->
+                <div id="screen-profile" class="hidden p-4 space-y-6">
+                    <div class="flex flex-col items-center">
+                        <div class="relative">
+                            <img id="user-avatar" src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop" class="w-24 h-24 rounded-full object-cover border-4 border-primary" alt="Profile Photo">
+                            <label for="avatar-upload" class="absolute bottom-0 right-0 bg-secondary text-white p-2 rounded-full cursor-pointer hover:bg-purple-700 text-xs shadow-md">
+                                <i class="fas fa-camera"></i>
+                                <input type="file" id="avatar-upload" class="hidden" accept="image/*" onchange="uploadAvatar(event)">
+                            </label>
+                        </div>
+                        
+                        <!-- প্রোফাইল নাম পরিবর্তন করার ইনপুট -->
+                        <div class="flex items-center space-x-2 mt-4 bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded-full">
+                            <input type="text" id="profile-name-input" class="font-bold text-center text-sm text-gray-800 dark:text-white bg-transparent outline-none w-36 border-b border-transparent focus:border-primary">
+                            <button onclick="saveProfileName()" class="text-[10px] bg-primary text-white px-2 py-1 rounded-full hover:bg-pink-600"><i class="fas fa-check"></i> Save</button>
+                        </div>
+
+                        <p class="text-xs text-green-500 font-medium flex items-center gap-1 mt-2">
+                            <span class="w-2 h-2 rounded-full bg-green-500 animate-ping"></span> অনলাইন
+                        </p>
+                    </div>
+
+                    <div class="bg-white dark:bg-gray-800 rounded-lg p-4 shadow-sm space-y-4">
+                        <h4 class="text-sm font-bold text-gray-700 dark:text-gray-300 border-b pb-2">নিরাপত্তা সেটিংস</h4>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="text-gray-600 dark:text-gray-400"><i class="fas fa-lock mr-2 text-purple-500"></i>Private Chat Lock (PIN)</span>
+                            <input type="password" id="pin-setup" placeholder="পিন সেট করুন" class="border rounded px-2 py-1 text-xs w-24 text-center dark:bg-gray-700 dark:text-white">
+                        </div>
+                    </div>
+
+                    <button onclick="logout()" class="w-full bg-red-100 dark:bg-red-950/40 text-red-600 py-2 rounded-md text-sm font-medium">Logout</button>
+                </div>
+
+            </main>
+
+            <!-- ================= 6. ALL USERS MODAL ================= -->
+            <div id="new-chat-modal" class="hidden absolute inset-0 bg-black/60 z-40 flex flex-col justify-end">
+                <div class="bg-white dark:bg-gray-800 rounded-t-2xl max-h-[75vh] flex flex-col p-4 shadow-2xl">
+                    <div class="flex justify-between items-center pb-3 border-b border-gray-100 dark:border-gray-700">
+                        <h3 class="text-md font-bold text-gray-800 dark:text-white">নতুন চ্যাট শুরু করুন</h3>
+                        <button onclick="closeNewChatModal()" class="text-gray-500 hover:text-red-500 text-lg"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div id="all-users-list" class="flex-1 overflow-y-auto py-2 space-y-2 custom-scrollbar"></div>
+                </div>
+            </div>
+
+            <!-- ================= 7. CHAT SCREEN (With Call & Lock Button) ================= -->
+            <div id="chat-screen" class="hidden absolute inset-0 bg-white dark:bg-gray-900 z-30 flex flex-col">
+                <div class="bg-gradient-to-r from-primary to-secondary p-4 text-white flex items-center justify-between shadow-sm">
+                    <div class="flex items-center space-x-2">
+                        <button onclick="closeChat()" class="mr-2 text-lg focus:outline-none"><i class="fas fa-arrow-left"></i></button>
+                        <div class="relative">
+                            <img id="chat-partner-img" src="" class="w-10 h-10 rounded-full object-cover">
+                            <span id="chat-partner-status-dot" class="absolute bottom-0 right-0 w-3 h-3 bg-gray-400 border-2 border-white dark:border-gray-900 rounded-full"></span>
+                        </div>
+                        <div>
+                            <h4 id="chat-partner-name" class="font-bold text-sm">Loading...</h4>
+                            <p id="chat-partner-status-text" class="text-[10px] opacity-85">Offline</p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center space-x-2">
+                        <!-- LOCK CHAT TOGGLE BUTTON (নতুন এডেড) -->
+                        <button onclick="toggleChatLockState()" class="bg-white/20 hover:bg-white/30 text-white w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-95 focus:outline-none">
+                            <i id="chat-lock-icon" class="fas fa-unlock"></i>
+                        </button>
+                        <!-- VOICE CALL BUTTON -->
+                        <button onclick="startVoiceCall()" class="bg-white/20 hover:bg-white/30 text-white w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-95 focus:outline-none">
+                            <i class="fas fa-phone"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Chat Messages -->
+                <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar bg-gray-50 dark:bg-gray-900"></div>
+
+                <!-- Image preview -->
+                <div id="image-preview-box" class="hidden p-2 bg-gray-100 dark:bg-gray-800 flex items-center justify-between border-t">
+                    <img id="image-preview" src="" class="h-16 rounded border">
+                    <button onclick="clearImagePreview()" class="text-red-500 mr-2"><i class="fas fa-times"></i></button>
+                </div>
+
+                <!-- Chat Input Area -->
+                <div class="p-3 border-t dark:border-gray-800 bg-white dark:bg-gray-900 flex items-center space-x-2">
+                    <label class="cursor-pointer text-gray-500 hover:text-primary">
+                        <i class="fas fa-image text-lg"></i>
+                        <input type="file" id="chat-image-input" class="hidden" accept="image/*" onchange="handleChatImageSelect(event)">
+                    </label>
+                    <button onclick="insertEmoji()" class="text-gray-500 hover:text-primary"><i class="far fa-laugh-beam text-lg"></i></button>
+                    <input type="text" id="message-input" placeholder="মেসেজ লিখুন..." class="flex-1 text-sm bg-gray-100 dark:bg-gray-800 dark:text-white px-3 py-2 rounded-full focus:outline-none">
+                    <button onclick="sendMessage()" class="bg-primary text-white p-2.5 rounded-full hover:bg-pink-600"><i class="fas fa-paper-plane text-xs"></i></button>
+                </div>
+            </div>
+
+            <!-- PIN Lock Modal -->
+            <div id="pin-modal" class="hidden absolute inset-0 bg-black/80 z-40 flex flex-col justify-center items-center">
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-lg text-center max-w-xs w-full shadow-lg mx-4">
+                    <span class="text-3xl">🔒</span>
+                    <h3 class="text-lg font-bold mt-2 text-gray-800 dark:text-white">পিন নম্বর দিন</h3>
+                    <input type="password" id="pin-input" maxlength="4" placeholder="••••" class="mt-4 border-2 border-primary rounded px-3 py-2 text-center text-lg tracking-widest w-24 dark:bg-gray-700 dark:text-white">
+                    <div class="mt-4 flex space-x-2">
+                        <button onclick="cancelPin()" class="flex-1 bg-gray-200 dark:bg-gray-700 py-1.5 rounded text-sm text-gray-700 dark:text-gray-200">বাতিল</button>
+                        <button onclick="verifyPin()" class="flex-1 bg-primary text-white py-1.5 rounded text-sm">আনলক</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= ADD STORY MODAL ================= -->
+            <div id="add-story-modal" class="hidden absolute inset-0 bg-black/75 z-50 flex flex-col justify-center p-6">
+                <div class="bg-white dark:bg-gray-800 rounded-xl p-5 space-y-4 max-w-sm mx-auto w-full relative">
+                    <button onclick="closeAddStoryModal()" class="absolute top-2 right-3 text-gray-500 dark:text-gray-400 text-lg"><i class="fas fa-times"></i></button>
+                    <h3 class="text-md font-bold text-gray-800 dark:text-white text-center border-b pb-2">নতুন স্টোরি যোগ করুন</h3>
+                    
+                    <div class="border rounded-lg p-3 text-center bg-pink-50/50 dark:bg-pink-950/20 border-pink-200 cursor-pointer" onclick="triggerStoryUpload()">
+                        <span class="text-2xl">📷</span>
+                        <p class="text-xs font-semibold text-primary mt-1">ফটো স্টোরি দিন</p>
+                        <input type="file" id="story-file-input" class="hidden" accept="image/*" onchange="uploadStory(event)">
+                    </div>
+
+                    <div class="space-y-2 border rounded-lg p-3 bg-purple-50/50 dark:bg-purple-950/20 border-purple-200">
+                        <div class="flex items-center space-x-1.5 justify-center mb-1">
+                            <span class="text-xl">✍️</span>
+                            <p class="text-xs font-semibold text-secondary">টেক্সট স্টোরি দিন</p>
+                        </div>
+                        <textarea id="story-text-input" rows="2" placeholder="আজকের বিশেষ কিছু লিখুন..." class="w-full text-xs bg-white dark:bg-gray-700 p-2 rounded border focus:outline-none focus:ring-1 focus:ring-secondary dark:text-white resize-none"></textarea>
+                        
+                        <div class="flex justify-between items-center pt-1">
+                            <span class="text-[10px] text-gray-400">রঙ নির্বাচন করুন:</span>
+                            <select id="story-bg-color" class="text-[10px] border rounded bg-transparent dark:text-white p-1">
+                                <option value="#FF4D8D">Pink</option>
+                                <option value="#8B5CF6">Purple</option>
+                                <option value="#3B82F6">Blue</option>
+                                <option value="#1F2937">Gray</option>
+                            </select>
+                        </div>
+                        <button onclick="submitTextStory()" class="w-full bg-secondary text-white text-xs font-semibold py-1.5 rounded hover:bg-purple-700 transition">টেক্সট স্টোরি প্রকাশ করুন</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= FULL STORY VIEW MODAL ================= -->
+            <div id="story-view-modal" class="hidden absolute inset-0 bg-black z-50 flex flex-col justify-between p-4">
+                <div class="flex justify-between items-center text-white z-10 pt-2">
+                    <div class="flex items-center space-x-2">
+                        <img id="story-view-avatar" src="" class="w-9 h-9 rounded-full object-cover border border-primary">
+                        <span id="story-view-username" class="font-bold text-sm">Username</span>
+                    </div>
+                    <button onclick="closeStoryView()" class="text-white text-xl bg-gray-900/40 px-3 py-1 rounded-full"><i class="fas fa-times"></i></button>
+                </div>
+                
+                <div class="flex-1 flex items-center justify-center">
+                    <div id="story-view-image-container" class="hidden">
+                        <img id="story-view-image" src="" class="max-h-[75vh] max-w-full rounded shadow-xl object-contain">
+                    </div>
+                    <div id="story-view-text-container" class="hidden w-full max-w-sm aspect-[3/4] rounded-2xl flex items-center justify-center p-6 text-center shadow-2xl transition-all">
+                        <p id="story-view-text-content" class="text-white font-bold text-lg md:text-xl leading-relaxed whitespace-pre-wrap"></p>
+                    </div>
+                </div>
+
+                <div class="text-center text-gray-400 text-xs py-2">
+                    প্রকাশিত হয়েছে: <span id="story-view-time">Just now</span>
+                </div>
+            </div>
+
+            <!-- ================= 8. REAL-TIME VOIP CALLING INTERFACES ================= -->
+            
+            <!-- A: OUTGOING CALL SCREEN (ডায়ালিং স্ক্রিন) -->
+            <div id="outgoing-call-screen" class="hidden absolute inset-0 bg-gradient-to-b from-purple-900 to-slate-950 z-50 flex flex-col justify-between items-center p-12 text-white">
+                <div class="text-center mt-8">
+                    <div class="w-28 h-28 mx-auto rounded-full p-1 border-4 border-primary animate-pulse">
+                        <img id="outgoing-call-avatar" src="" class="w-full h-full object-cover rounded-full">
+                    </div>
+                    <h2 id="outgoing-call-name" class="text-xl font-bold mt-4">Username</h2>
+                    <p class="text-sm text-gray-300 animate-bounce mt-2">Love Bird Call Ringing...</p>
+                </div>
+                <button onclick="declineOrEndCall()" class="bg-red-500 hover:bg-red-600 w-16 h-16 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition">
+                    <i class="fas fa-phone-slash text-2xl"></i>
+                </button>
+            </div>
+
+            <!-- B: INCOMING CALL SCREEN (ইনকামিং কল স্ক্রিন) -->
+            <div id="incoming-call-screen" class="hidden absolute inset-0 bg-gradient-to-b from-pink-900 to-slate-950 z-50 flex flex-col justify-between items-center p-12 text-white">
+                <div class="text-center mt-8">
+                    <div class="w-28 h-28 mx-auto rounded-full p-1 border-4 border-secondary animate-pulse">
+                        <img id="incoming-call-avatar" src="" class="w-full h-full object-cover rounded-full">
+                    </div>
+                    <h2 id="incoming-call-name" class="text-xl font-bold mt-4">Incoming Call</h2>
+                    <p class="text-sm text-pink-300 animate-pulse mt-2">vibrating & ringing...</p>
+                </div>
+                <div class="flex justify-around w-full mb-12">
+                    <button onclick="declineOrEndCall()" class="bg-red-500 hover:bg-red-600 w-16 h-16 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition">
+                        <i class="fas fa-phone-slash text-2xl"></i>
+                    </button>
+                    <button onclick="acceptIncomingCall()" class="bg-green-500 hover:bg-green-600 w-16 h-16 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition">
+                        <i class="fas fa-phone text-2xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- C: ACTIVE CONNECTED CALL SCREEN (চলতি কল স্ক্রিন) -->
+            <div id="active-call-screen" class="hidden absolute inset-0 bg-slate-950 z-50 flex flex-col justify-between items-center p-12 text-white">
+                <div class="text-center mt-12">
+                    <div class="w-24 h-24 mx-auto rounded-full p-1 border-2 border-green-500">
+                        <img id="active-call-avatar" src="" class="w-full h-full object-cover rounded-full">
+                    </div>
+                    <h2 id="active-call-name" class="text-xl font-bold mt-4">Connected</h2>
+                    <p id="call-timer" class="text-2xl font-mono text-green-400 mt-2">00:00</p>
+                </div>
+                <div class="flex flex-col items-center space-y-6 w-full mb-8">
+                    <div class="flex justify-center space-x-6">
+                        <button onclick="toggleMuteMic()" id="mute-mic-btn" class="bg-white/10 hover:bg-white/20 w-12 h-12 rounded-full flex items-center justify-center active:scale-95 transition">
+                            <i id="mic-icon" class="fas fa-microphone text-lg"></i>
+                        </button>
+                        <button onclick="toggleSpeaker()" id="speaker-btn" class="bg-white/10 hover:bg-white/20 w-12 h-12 rounded-full flex items-center justify-center active:scale-95 transition">
+                            <i id="speaker-icon" class="fas fa-volume-up text-lg"></i>
+                        </button>
+                    </div>
+                    <button onclick="declineOrEndCall()" class="bg-red-500 hover:bg-red-600 w-16 h-16 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition">
+                        <i class="fas fa-phone-slash text-2xl"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bottom Navigation -->
+            <nav class="absolute bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t dark:border-gray-700 flex justify-around p-2 z-20">
+                <button onclick="switchTab('chat-list')" class="flex flex-col items-center text-primary text-xs font-semibold focus:outline-none tab-btn" id="btn-chat-list">
+                    <i class="fas fa-comments text-lg mb-0.5"></i>
+                    <span>চ্যাট</span>
+                </button>
+                <button onclick="switchTab('love-notes')" class="flex flex-col items-center text-gray-400 text-xs focus:outline-none tab-btn" id="btn-love-notes">
+                    <i class="fas fa-envelope text-lg mb-0.5"></i>
+                    <span>লাভ নোটস</span>
+                </button>
+                <button onclick="switchTab('profile')" class="flex flex-col items-center text-gray-400 text-xs focus:outline-none tab-btn" id="btn-profile">
+                    <i class="fas fa-user text-lg mb-0.5"></i>
+                    <span>প্রোফাইল</span>
+                </button>
+            </nav>
+
+        </div>
+    </div>
+
+    <!-- Firebase Script Logic -->
+    <script>
+        // Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyAV1lF_e7AIdZ7Nke85Mbq0uWU-DuLqNAo",
+            authDomain: "samivaiearning.firebaseapp.com",
+            databaseURL: "https://samivaiearning-default-rtdb.firebaseio.com",
+            projectId: "samivaiearning",
+            storageBucket: "samivaiearning.firebasestorage.app",
+            messagingSenderId: "787867435307",
+            appId: "1:787867435307:web:2f96167b2f06a85c6f856e"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+        const storage = firebase.storage();
+
+        let currentUser = null;
+        let isSignUpMode = false;
+        let activeChatId = null;
+        let activePartnerId = null;
+        let chatImageFile = null;
+        let targetChatPartner = null; 
+        let activeListeners = {}; 
+
+        // গ্লোবাল স্টেট ট্র্যাকিং
+        let globalUsersData = {};
+        let globalActiveChatsData = {};
+
+        // ================= WebRTC & Voice Calling Engine Config =================
+        const rtcConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+        };
+
+        let peerConnection = null;
+        let localStream = null;
+        let currentCallId = null;
+        let callTimerInterval = null;
+        let callDurationSeconds = 0;
+        let ringtoneAudioContext = null;
+        let ringtoneIntervalId = null;
+        let isMicMuted = false;
+
+        // ১. অটো রিলিজ স্প্ল্যাশ স্ক্রিন এবং অথেনটিকেশন চেক
+        window.addEventListener('load', () => {
+            if ("Notification" in window) {
+                Notification.requestPermission();
+            }
+
+            setTimeout(() => {
+                document.getElementById('splash-screen').classList.add('opacity-0');
+                setTimeout(() => {
+                    document.getElementById('splash-screen').classList.add('hidden');
+                }, 500);
+            }, 2000);
+
+            // অথেনটিকেশন স্টেট পর্যবেক্ষণ
+            auth.onAuthStateChanged(user => {
+                if (user) {
+                    currentUser = user;
+                    document.getElementById('auth-screen').classList.add('hidden');
+                    document.getElementById('main-app').classList.remove('hidden');
+                    setupUserPresence(user);
+                    loadUserProfile(user);
+                    
+                    // রিয়েল-টাইম ডাটাবেস গ্লোবাল লিসেনার
+                    startGlobalUsersListener();
+                    startGlobalActiveChatsListener();
+                    startGlobalCallListener(); 
+                    
+                    loadStories(); 
+                    loadLoveNotes();
+                    setupGlobalMessageListener();
+                } else {
+                    currentUser = null;
+                    document.getElementById('auth-screen').classList.remove('hidden');
+                    document.getElementById('main-app').classList.add('hidden');
+                    
+                    db.ref('users').off();
+                    db.ref('calls').off();
+                    if(currentUser) {
+                        db.ref(`user_chats/${currentUser.uid}`).off();
+                    }
+                    Object.keys(activeListeners).forEach(key => {
+                        db.ref(`chats/${key}`).off();
+                    });
+                    activeListeners = {};
+                }
+            });
+        });
+
+        // গ্লোবাল ইউজার লিসেনার
+        function startGlobalUsersListener() {
+            db.ref('users').on('value', snap => {
+                globalUsersData = snap.val() || {};
+                renderActiveChatsList();
+                renderAllUsersList();
+            });
+        }
+
+        // গ্লোবাল অ্যাক্টিভ চ্যাট মেটাডাট লিসেনার
+        function startGlobalActiveChatsListener() {
+            db.ref(`user_chats/${currentUser.uid}`).on('value', snap => {
+                globalActiveChatsData = snap.val() || {};
+                renderActiveChatsList();
+            });
+        }
+
+        // ================= REAL WebRTC VOICE CHAT CONNECTIVITY ENGINE =================
+
+        // ক: গ্লোবাল কলিং লিসেনার (অন্যের কল রিসিভ, একসেপ্ট এবং WebRTC সিগন্যালিং হ্যান্ডেল করতে)
+        function startGlobalCallListener() {
+            db.ref('calls').on('value', async snap => {
+                const calls = snap.val();
+                if (!calls) {
+                    if (currentCallId) terminateCallUI();
+                    return;
+                }
+
+                let myCallKey = null;
+                let activeCall = null;
+
+                Object.keys(calls).forEach(key => {
+                    const c = calls[key];
+                    if (c.callerId === currentUser.uid || c.receiverId === currentUser.uid) {
+                        myCallKey = key;
+                        activeCall = c;
+                    }
+                });
+
+                if (!activeCall) {
+                    if (currentCallId) terminateCallUI();
+                    return;
+                }
+
+                currentCallId = myCallKey;
+
+                if (activeCall.status === "ringing") {
+                    if (activeCall.receiverId === currentUser.uid) {
+                        showIncomingCallUI(activeCall.callerId);
+                    } else {
+                        showOutgoingCallUI(activeCall.receiverId);
+                    }
+                } else if (activeCall.status === "connected") {
+                    stopRingtone();
+                    showActiveCallUI(activeCall.callerId === currentUser.uid ? activeCall.receiverId : activeCall.callerId);
+                    
+                    setupWebRTCSignaling(activeCall);
+                } else if (activeCall.status === "rejected") {
+                    stopRingtone();
+                    alert("কলটি প্রত্যাখ্যান করা হয়েছে।");
+                    db.ref(`calls/${currentCallId}`).remove();
+                    terminateCallUI();
+                } else if (activeCall.status === "ended") {
+                    stopRingtone();
+                    db.ref(`calls/${currentCallId}`).remove();
+                    terminateCallUI();
+                }
+            });
+        }
+
+        // খ: কলার সাইড থেকে ভয়েস কল চালু করা ও WebRTC অফার তৈরি করা
+        async function startVoiceCall() {
+            if (!activePartnerId) return;
+            const callId = `call_${currentUser.uid}_${activePartnerId}`;
+
+            // নিরাপদ ব্রাউজার চেক (মাইক্রোফোন পারমিশন ট্র্যাকিং)
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                } catch (err) {
+                    alert("ভয়েস চ্যাটের জন্য অনুগ্রহ করে মাইক্রোফোনের অনুমতি দিন।");
+                    return;
+                }
+            } else {
+                alert("আপনার ব্রাউজারে বা সুরক্ষিত কানেকশন (HTTPS) না থাকায় ভয়েস কল সম্ভব নয়।");
+                return;
+            }
+
+            peerConnection = new RTCPeerConnection(rtcConfig);
+            
+            localStream.getTracks().forEach(track => {
+                peerConnection.addTrack(track, localStream);
+            });
+
+            peerConnection.ontrack = event => {
+                const remoteAudio = document.getElementById('remote-audio');
+                if (remoteAudio) {
+                    remoteAudio.srcObject = event.streams[0];
+                }
+            };
+
+            peerConnection.onicecandidate = event => {
+                if (event.candidate) {
+                    db.ref(`calls/${callId}/callerCandidates`).push(event.candidate.toJSON());
+                }
+            };
+
+            const offer = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offer);
+
+            const callPayload = {
+                callerId: currentUser.uid,
+                callerName: globalUsersData[currentUser.uid].name,
+                receiverId: activePartnerId,
+                status: "ringing",
+                offer: {
+                    type: offer.type,
+                    sdp: offer.sdp
+                },
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            await db.ref(`calls/${callId}`).set(callPayload);
+        }
+
+        // গ: রিসিভার কল রিসিভ করলে WebRTC Answer তৈরি করা
+        async function acceptIncomingCall() {
+            if (!currentCallId) return;
+            stopRingtone();
+
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                } catch (err) {
+                    alert("মাইক্রোফোন ছাড়া ভয়েস কল করা সম্ভব নয়।");
+                    declineOrEndCall();
+                    return;
+                }
+            } else {
+                alert("নিরাপদ (HTTPS) সংযোগ না থাকায় ভয়েস কল রিসিভ করা যাচ্ছে না।");
+                declineOrEndCall();
+                return;
+            }
+
+            peerConnection = new RTCPeerConnection(rtcConfig);
+
+            localStream.getTracks().forEach(track => {
+                peerConnection.addTrack(track, localStream);
+            });
+
+            peerConnection.ontrack = event => {
+                const remoteAudio = document.getElementById('remote-audio');
+                if (remoteAudio) {
+                    remoteAudio.srcObject = event.streams[0];
+                }
+            };
+
+            peerConnection.onicecandidate = event => {
+                if (event.candidate) {
+                    db.ref(`calls/${currentCallId}/receiverCandidates`).push(event.candidate.toJSON());
+                }
+            };
+
+            db.ref(`calls/${currentCallId}/callerCandidates`).on('child_added', snap => {
+                const candidate = new RTCIceCandidate(snap.val());
+                peerConnection.addIceCandidate(candidate);
+            });
+
+            db.ref(`calls/${currentCallId}/offer`).once('value', async snap => {
+                const offer = snap.val();
+                if (offer) {
+                    await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+                    const answer = await peerConnection.createAnswer();
+                    await peerConnection.setLocalDescription(answer);
+
+                    await db.ref(`calls/${currentCallId}/answer`).set({
+                        type: answer.type,
+                        sdp: answer.sdp
+                    });
+
+                    await db.ref(`calls/${currentCallId}`).update({ status: "connected" });
+                }
+            });
+        }
+
+        // ঘ: কল কানেক্টেড হওয়ার পর রিয়েল-টাইম WebRTC সিগন্যালিং লাইভ করা
+        function setupWebRTCSignaling(activeCall) {
+            if (activeCall.callerId === currentUser.uid) {
+                db.ref(`calls/${currentCallId}/answer`).on('value', async snap => {
+                    const answer = snap.val();
+                    if (answer && peerConnection && peerConnection.signalingState !== "stable") {
+                        await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+                    }
+                });
+
+                db.ref(`calls/${currentCallId}/receiverCandidates`).on('child_added', snap => {
+                    if (peerConnection) {
+                        const candidate = new RTCIceCandidate(snap.val());
+                        peerConnection.addIceCandidate(candidate);
+                    }
+                });
+            }
+        }
+
+        // ঙ: রিংটোন প্লেয়ার
+        function playRingtone() {
+            if (ringtoneIntervalId) return;
+
+            ringtoneAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            function beep() {
+                if(!ringtoneAudioContext) return;
+                let osc = ringtoneAudioContext.createOscillator();
+                let gain = ringtoneAudioContext.createGain();
+                osc.connect(gain);
+                gain.connect(ringtoneAudioContext.destination);
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, ringtoneAudioContext.currentTime); 
+                gain.gain.setValueAtTime(0.3, ringtoneAudioContext.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ringtoneAudioContext.currentTime + 1.2);
+                
+                osc.start();
+                osc.stop(ringtoneAudioContext.currentTime + 1.5);
+            }
+
+            beep();
+            ringtoneIntervalId = setInterval(beep, 2500);
+        }
+
+        function stopRingtone() {
+            if (ringtoneIntervalId) {
+                clearInterval(ringtoneIntervalId);
+                ringtoneIntervalId = null;
+            }
+            if (ringtoneAudioContext) {
+                ringtoneAudioContext.close();
+                ringtoneAudioContext = null;
+            }
+        }
+
+        // চ: ইউআই স্ক্রিন কন্ট্রোল
+        function showOutgoingCallUI(partnerId) {
+            const partner = globalUsersData[partnerId];
+            if (!partner) return;
+            document.getElementById('outgoing-call-name').innerText = partner.name;
+            document.getElementById('outgoing-call-avatar').src = partner.photoURL;
+            document.getElementById('outgoing-call-screen').classList.remove('hidden');
+        }
+
+        function showIncomingCallUI(partnerId) {
+            const partner = globalUsersData[partnerId];
+            if (!partner) return;
+            document.getElementById('incoming-call-name').innerText = partner.name;
+            document.getElementById('incoming-call-avatar').src = partner.photoURL;
+            document.getElementById('incoming-call-screen').classList.remove('hidden');
+            playRingtone(); 
+        }
+
+        function showActiveCallUI(partnerId) {
+            const partner = globalUsersData[partnerId];
+            if (!partner) return;
+            document.getElementById('active-call-name').innerText = partner.name;
+            document.getElementById('active-call-avatar').src = partner.photoURL;
+            
+            document.getElementById('outgoing-call-screen').classList.add('hidden');
+            document.getElementById('incoming-call-screen').classList.add('hidden');
+            document.getElementById('active-call-screen').classList.remove('hidden');
+
+            startCallTimer();
+        }
+
+        // ছ: কল শেষ ও ডিসকানেকশন লজিক
+        async function declineOrEndCall() {
+            if (!currentCallId) return;
+            stopRingtone();
+            
+            db.ref(`calls/${currentCallId}`).once('value', snap => {
+                const call = snap.val();
+                if (call) {
+                    if (call.status === "ringing") {
+                        db.ref(`calls/${currentCallId}`).update({ status: "rejected" });
+                    } else {
+                        db.ref(`calls/${currentCallId}`).update({ status: "ended" });
+                    }
+                }
+            });
+        }
+
+        function terminateCallUI() {
+            stopRingtone();
+            stopCallTimer();
+            
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+
+            const remoteAudio = document.getElementById('remote-audio');
+            if (remoteAudio) {
+                remoteAudio.srcObject = null;
+            }
+
+            if(currentCallId) {
+                db.ref(`calls/${currentCallId}/callerCandidates`).off();
+                db.ref(`calls/${currentCallId}/receiverCandidates`).off();
+                db.ref(`calls/${currentCallId}/answer`).off();
+            }
+
+            document.getElementById('outgoing-call-screen').classList.add('hidden');
+            document.getElementById('incoming-call-screen').classList.add('hidden');
+            document.getElementById('active-call-screen').classList.add('hidden');
+            currentCallId = null;
+        }
+
+        // জ: কল টাইমার
+        function startCallTimer() {
+            if (callTimerInterval) return;
+            callDurationSeconds = 0;
+            document.getElementById('call-timer').innerText = "00:00";
+            callTimerInterval = setInterval(() => {
+                callDurationSeconds++;
+                const mins = String(Math.floor(callDurationSeconds / 60)).padStart(2, '0');
+                const secs = String(callDurationSeconds % 60).padStart(2, '0');
+                document.getElementById('call-timer').innerText = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function stopCallTimer() {
+            if (callTimerInterval) {
+                clearInterval(callTimerInterval);
+                callTimerInterval = null;
+            }
+            callDurationSeconds = 0;
+        }
+
+        // ঝ: মিউট মাইক্রোফোন ও স্পিকার টগল
+        function toggleMuteMic() {
+            if (localStream) {
+                isMicMuted = !isMicMuted;
+                localStream.getAudioTracks().forEach(track => track.enabled = !isMicMuted);
+                const micIcon = document.getElementById('mic-icon');
+                if (isMicMuted) {
+                    micIcon.className = "fas fa-microphone-slash text-red-500";
+                    document.getElementById('mute-mic-btn').classList.add('bg-red-500/20');
+                } else {
+                    micIcon.className = "fas fa-microphone text-lg";
+                    document.getElementById('mute-mic-btn').classList.remove('bg-red-500/20');
+                }
+            }
+        }
+
+        function toggleSpeaker() {
+            const speakerIcon = document.getElementById('speaker-icon');
+            if (speakerIcon.className.includes("volume-up")) {
+                speakerIcon.className = "fas fa-volume-mute text-red-500";
+                document.getElementById('speaker-btn').classList.add('bg-red-500/20');
+            } else {
+                speakerIcon.className = "fas fa-volume-up text-lg";
+                document.getElementById('speaker-btn').classList.remove('bg-red-500/20');
+            }
+        }
+
+        // ================= নতুন এডেড: চ্যাট লক ও আনলক টগল লজিক =================
+        function toggleChatLockState() {
+            if (!activePartnerId) return;
+            const ref = db.ref(`users/${activePartnerId}/lockedBy/${currentUser.uid}`);
+            ref.once('value', snap => {
+                if (snap.exists()) {
+                    ref.remove().then(() => {
+                        updateLockIcon(false);
+                        alert("চ্যাটটি আনলক করা হয়েছে।");
+                    });
+                } else {
+                    ref.set(true).then(() => {
+                        updateLockIcon(true);
+                        alert("চ্যাটটি পিন কোড দিয়ে লক করা হয়েছে।");
+                    });
+                }
+            });
+        }
+
+        function updateLockIcon(isLocked) {
+            const icon = document.getElementById('chat-lock-icon');
+            if (isLocked) {
+                icon.className = "fas fa-lock text-yellow-300 animate-pulse";
+            } else {
+                icon.className = "fas fa-unlock text-white";
+            }
+        }
+
+        // ================= অন্যান্য অ্যাপের প্রসেস লজিক =================
+
+        // সাইন-ইন / সাইন-আপ স্যুইচিং
+        function toggleAuthMode() {
+            isSignUpMode = !isSignUpMode;
+            const title = document.getElementById('auth-title');
+            const nameField = document.getElementById('name-field');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const toggleBtn = document.getElementById('auth-toggle-btn');
+
+            if (isSignUpMode) {
+                title.innerText = "Create Love Bird Account";
+                nameField.classList.remove('hidden');
+                submitBtn.innerText = "Register";
+                toggleBtn.innerText = "ইতিমধ্যে অ্যাকাউন্ট আছে? লগইন করুন";
+            } else {
+                title.innerText = "Login to Love Bird";
+                nameField.classList.add('hidden');
+                submitBtn.innerText = "Login";
+                toggleBtn.innerText = "নতুন অ্যাকাউন্ট তৈরি করুন (Sign Up)";
+            }
+        }
+
+        // ফায়ারবেস অথেনটিকেশন প্রসেস
+        async function handleAuth(e) {
+            e.preventDefault();
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const name = document.getElementById('auth-name').value;
+
+            try {
+                if (isSignUpMode) {
+                    const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                    const user = userCredential.user;
+                    await db.ref('users/' + user.uid).set({
+                        uid: user.uid,
+                        name: name || email.split('@')[0],
+                        email: email,
+                        photoURL: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop",
+                        status: "online",
+                        lastSeen: firebase.database.ServerValue.TIMESTAMP
+                    });
+                } else {
+                    await auth.signInWithEmailAndPassword(email, password);
+                }
+            } catch (error) {
+                alert("ত্রুটি: " + error.message);
+            }
+        }
+
+        // অনলাইন/অফলাইন রিয়েল-টাইম স্ট্যাটাস হ্যান্ডেল
+        function setupUserPresence(user) {
+            const userStatusRef = db.ref(`users/${user.uid}/status`);
+            const lastSeenRef = db.ref(`users/${user.uid}/lastSeen`);
+            const connectedRef = db.ref('.info/connected');
+
+            connectedRef.on('value', snap => {
+                if (snap.val() === true) {
+                    userStatusRef.onDisconnect().set("offline");
+                    lastSeenRef.onDisconnect().set(firebase.database.ServerValue.TIMESTAMP);
+                    userStatusRef.set("online");
+                }
+            });
+        }
+
+        // প্রোফাইল ডাটা লোড ও এডিট নাম ইনিশিয়ালাইজ
+        function loadUserProfile(user) {
+            db.ref(`users/${user.uid}`).on('value', snap => {
+                const data = snap.val();
+                if (data) {
+                    document.getElementById('profile-name-input').value = data.name || "User Name";
+                    document.getElementById('user-avatar').src = data.photoURL || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop";
+                    if (data.pin) {
+                        document.getElementById('pin-setup').value = data.pin;
+                    }
+                }
+            });
+        }
+
+        // প্রোফাইলের নাম পরিবর্তনের ফাংশন
+        async function saveProfileName() {
+            const newName = document.getElementById('profile-name-input').value.trim();
+            if (!newName) {
+                alert("নাম খালি রাখা যাবে না!");
+                return;
+            }
+            try {
+                await db.ref(`users/${currentUser.uid}`).update({ name: newName });
+                alert("নাম সফলভাবে পরিবর্তন করা হয়েছে।");
+            } catch (error) {
+                alert("নাম পরিবর্তন ব্যর্থ হয়েছে: " + error.message);
+            }
+        }
+
+        // প্রোফাইল ফটো আপলোড
+        async function uploadAvatar(event) {
+            const file = event.target.files[0];
+            if (!file || !currentUser) return;
+
+            const storageRef = storage.ref(`avatars/${currentUser.uid}`);
+            try {
+                const snapshot = await storageRef.put(file);
+                const downloadURL = await snapshot.ref.getDownloadURL();
+                await db.ref(`users/${currentUser.uid}`).update({ photoURL: downloadURL });
+                alert("প্রোফাইল পিকচার আপডেট করা হয়েছে।");
+            } catch (error) {
+                alert("আপলোড ব্যর্থ হয়েছে: " + error.message);
+            }
+        }
+
+        // সক্রিয় চ্যাট লিস্ট রেন্ডারিং
+        function renderActiveChatsList() {
+            const container = document.getElementById('active-chats-container');
+            if (!container) return;
+
+            const activeChatsKeys = Object.keys(globalActiveChatsData);
+
+            if (activeChatsKeys.length === 0) {
+                container.innerHTML = `
+                    <p class="text-xs text-center text-gray-400 py-12">
+                        কোনো চ্যাট হিস্ট্রি নেই। নিচে ডান পাশের + বাটনে ক্লিক করে প্রথম চ্যাট শুরু করুন।
+                    </p>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+
+            const sortedChatUids = activeChatsKeys.sort((a, b) => {
+                return globalActiveChatsData[b].timestamp - globalActiveChatsData[a].timestamp;
+            });
+
+            sortedChatUids.forEach(partnerId => {
+                const chatMeta = globalActiveChatsData[partnerId];
+                const user = globalUsersData[partnerId];
+                if (!user) return; 
+
+                const isOnline = user.status === "online";
+                
+                const onlineBadgeHTML = isOnline 
+                    ? `<span class="relative flex h-3 w-3">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500 border-2 border-white dark:border-gray-800"></span>
+                       </span>` 
+                    : `<span class="inline-flex rounded-full h-3 w-3 bg-gray-400 border-2 border-white dark:border-gray-800"></span>`;
+
+                const pinBadge = user.pinnedBy && user.pinnedBy[currentUser.uid] ? 
+                    `<span class="ml-1.5 text-xs text-primary"><i class="fas fa-thumbtack"></i></span>` : '';
+
+                const formattedTime = new Date(chatMeta.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+                const activeChatHTML = `
+                    <div onclick="checkChatLock('${partnerId}')" class="flex items-center justify-between p-3 bg-white dark:bg-gray-800 rounded-lg shadow-sm cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                        <div class="flex items-center space-x-3">
+                            <div class="relative flex items-center justify-center">
+                                <img src="${user.photoURL}" class="w-12 h-12 rounded-full object-cover">
+                                <span class="absolute bottom-0 right-0">${onlineBadgeHTML}</span>
+                            </div>
+                            <div class="flex-1 col-span-3">
+                                <h4 class="font-semibold text-gray-800 dark:text-white flex items-center text-sm">
+                                    ${user.name} ${pinBadge}
+                                </h4>
+                                <p class="text-xs text-gray-400 dark:text-gray-500 truncate w-44">${chatMeta.lastMessage}</p>
+                            </div>
+                        </div>
+                        <div class="text-right flex flex-col items-end justify-between">
+                            <span class="text-[10px] text-gray-400">${formattedTime}</span>
+                            ${user.lockedBy && user.lockedBy[currentUser.uid] ? '<i class="fas fa-lock text-[10px] mt-1.5 text-purple-400"></i>' : ''}
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += `<div id="active-chat-${partnerId}">${activeChatHTML}</div>`;
+            });
+        }
+
+        // মেম্বারদের তালিকা রেন্ডারিং (অনলাইন ইউজার সবার উপরে)
+        function renderAllUsersList() {
+            const listContainer = document.getElementById('all-users-list');
+            if(!listContainer) return;
+
+            const uids = Object.keys(globalUsersData);
+            if (uids.length === 0) return;
+
+            const usersArray = uids
+                .filter(uid => uid !== currentUser.uid)
+                .map(uid => globalUsersData[uid]);
+
+            usersArray.sort((a, b) => {
+                const aOnline = a.status === 'online' ? 1 : 0;
+                const bOnline = b.status === 'online' ? 1 : 0;
+                return bOnline - aOnline; 
+            });
+
+            listContainer.innerHTML = '';
+
+            usersArray.forEach(user => {
+                const isOnline = user.status === "online";
+                const userHTML = `
+                    <div onclick="startChatFromModal('${user.uid}')" class="flex items-center space-x-3 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer transition animate-fade-in">
+                        <div class="relative">
+                            <img src="${user.photoURL}" class="w-10 h-10 rounded-full object-cover">
+                            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-gray-400'} border border-white"></span>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-sm text-gray-800 dark:text-white">${user.name}</h4>
+                            <p class="text-[10px] ${isOnline ? 'text-green-500 font-medium' : 'text-gray-400'}">${isOnline ? 'Active Now (অনলাইন)' : 'Offline'}</p>
+                        </div>
+                    </div>
+                `;
+                listContainer.innerHTML += userHTML;
+            });
+        }
+
+        // চ্যাট উইন্ডো ওপেনিং লজিক
+        function openChat(partnerId) {
+            activePartnerId = partnerId;
+            const partner = globalUsersData[partnerId];
+            if(!partner) return;
+            
+            document.getElementById('chat-partner-name').innerText = partner.name;
+            document.getElementById('chat-partner-img').src = partner.photoURL;
+
+            activeChatId = currentUser.uid < partnerId ? `${currentUser.uid}_${partnerId}` : `${partnerId}_${currentUser.uid}`;
+
+            // চ্যাট লক স্ট্যাটাস আইকন আপডেট
+            const isLocked = partner.lockedBy && partner.lockedBy[currentUser.uid];
+            updateLockIcon(isLocked);
+
+            db.ref(`users/${partnerId}`).on('value', snap => {
+                const u = snap.val();
+                if(!u) return;
+                const dot = document.getElementById('chat-partner-status-dot');
+                const txt = document.getElementById('chat-partner-status-text');
+                if (u.status === "online") {
+                    dot.className = "absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-white dark:border-gray-900 rounded-full animate-pulse";
+                    txt.innerText = "Online";
+                    txt.className = "text-[10px] text-green-400 font-bold";
+                } else {
+                    dot.className = "absolute bottom-0 right-0 w-3 h-3 bg-gray-400 border-2 border-white dark:border-gray-900 rounded-full";
+                    txt.innerText = "Offline";
+                    txt.className = "text-[10px] opacity-85";
+                }
+            });
+
+            loadChatMessages(activeChatId);
+            document.getElementById('chat-screen').classList.remove('hidden');
+        }
+
+        // মেসেজ পাঠানো প্রসেস
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            if (!text && !chatImageFile) return;
+
+            const tempImageFile = chatImageFile;
+            const tempChatId = activeChatId;
+            const tempPartnerId = activePartnerId;
+
+            clearImagePreview();
+            input.value = '';
+
+            let imageUrl = null;
+
+            if (tempImageFile) {
+                try {
+                    const fileRef = storage.ref(`chats/${tempChatId}/${Date.now()}_${tempImageFile.name}`);
+                    const snap = await fileRef.put(tempImageFile);
+                    imageUrl = await snap.ref.getDownloadURL();
+                } catch (err) {
+                    console.error("Firebase Storage Upload Error:", err);
+                    alert("ছবি আপলোড সফল হয়নি, তবে টেক্সট মেসেজ পাঠানো হচ্ছে।");
+                }
+            }
+
+            const messageData = {
+                senderId: currentUser.uid,
+                text: text,
+                imageUrl: imageUrl,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+
+            try {
+                await db.ref(`chats/${tempChatId}`).push(messageData);
+
+                const metaUpdate = {
+                    lastMessage: text || "Sent an image 🖼️",
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                };
+
+                await db.ref(`user_chats/${currentUser.uid}/${tempPartnerId}`).set(metaUpdate);
+                await db.ref(`user_chats/${tempPartnerId}/${currentUser.uid}`).set(metaUpdate);
+                
+            } catch (error) {
+                console.error("Message send failed:", error);
+                alert("মেসেজ পাঠানো ব্যর্থ হয়েছে: " + error.message);
+            }
+        }
+
+        // স্টোরি ফিচার লজিক
+        function openAddStoryModal() {
+            document.getElementById('add-story-modal').classList.remove('hidden');
+        }
+
+        function closeAddStoryModal() {
+            document.getElementById('add-story-modal').classList.add('hidden');
+            document.getElementById('story-text-input').value = '';
+        }
+
+        function triggerStoryUpload() {
+            document.getElementById('story-file-input').click();
+        }
+
+        async function uploadStory(event) {
+            const file = event.target.files[0];
+            if (!file || !currentUser) return;
+
+            const storageRef = storage.ref(`stories/${currentUser.uid}/${Date.now()}_${file.name}`);
+            try {
+                const snapshot = await storageRef.put(file);
+                const downloadURL = await snapshot.ref.getDownloadURL();
+                
+                await db.ref(`stories/${currentUser.uid}`).set({
+                    uid: currentUser.uid,
+                    type: 'image',
+                    imageUrl: downloadURL,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                });
+                closeAddStoryModal();
+                alert("আপনার ফটো স্টোরি সফলভাবে আপলোড হয়েছে!");
+            } catch (error) {
+                alert("স্টোরি আপলোড ব্যর্থ হয়েছে: " + error.message);
+            }
+        }
+
+        async function submitTextStory() {
+            const text = document.getElementById('story-text-input').value.trim();
+            const bgColor = document.getElementById('story-bg-color').value;
+
+            if (!text) {
+                alert("স্টোরির জন্য কিছু লিখুন!");
+                return;
+            }
+
+            try {
+                await db.ref(`stories/${currentUser.uid}`).set({
+                    uid: currentUser.uid,
+                    type: 'text',
+                    textContent: text,
+                    backgroundColor: bgColor,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                });
+                closeAddStoryModal();
+                alert("আপনার টেক্সট স্টোরি সফলভাবে আপলোড হয়েছে!");
+            } catch (error) {
+                alert("টেক্সট স্টোরি প্রকাশ ব্যর্থ হয়েছে: " + error.message);
+            }
+        }
+
+        function loadStories() {
+            db.ref('stories').on('value', snap => {
+                const stories = snap.val();
+                const container = document.getElementById('stories-container');
+                
+                if (!container) return;
+                const myStoryBtn = container.firstElementChild.outerHTML;
+                container.innerHTML = myStoryBtn;
+
+                if (!stories) return;
+                const cutoffTime = Date.now() - 24 * 60 * 60 * 1000;
+
+                Object.keys(stories).forEach(uid => {
+                    const story = stories[uid];
+                    if (story.timestamp < cutoffTime) return; 
+
+                    const user = globalUsersData[uid];
+                    if (!user) return;
+
+                    const activeStoryHTML = `
+                        <div class="flex flex-col items-center flex-shrink-0 cursor-pointer" onclick="viewStory('${uid}', '${story.type}', '${story.type === 'text' ? story.textContent : story.imageUrl}', '${story.timestamp}', '${story.backgroundColor || ''}')">
+                            <div class="w-12 h-12 rounded-full p-[2px] border-2 border-primary">
+                                <img src="${user.photoURL}" class="w-full h-full rounded-full object-cover">
+                            </div>
+                            <span class="text-[10px] mt-1 text-gray-500 dark:text-gray-400 truncate w-12 text-center">${user.name}</span>
+                        </div>
+                    `;
+                    container.innerHTML += activeStoryHTML;
+                });
+            });
+        }
+
+        function viewStory(uid, type, data, timestamp, bgColor) {
+            const user = globalUsersData[uid];
+            if (user) {
+                document.getElementById('story-view-avatar').src = user.photoURL;
+                document.getElementById('story-view-username').innerText = user.name;
+                
+                const imgContainer = document.getElementById('story-view-image-container');
+                const txtContainer = document.getElementById('story-view-text-container');
+
+                if (type === 'text') {
+                    imgContainer.classList.add('hidden');
+                    txtContainer.classList.remove('hidden');
+                    txtContainer.style.backgroundColor = bgColor;
+                    document.getElementById('story-view-text-content').innerText = data;
+                } else {
+                    txtContainer.classList.add('hidden');
+                    imgContainer.classList.remove('hidden');
+                    document.getElementById('story-view-image').src = data;
+                }
+                
+                const postDate = new Date(Number(timestamp));
+                document.getElementById('story-view-time').innerText = postDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                document.getElementById('story-view-modal').classList.remove('hidden');
+            }
+        }
+
+        function closeStoryView() {
+            document.getElementById('story-view-modal').classList.add('hidden');
+        }
+
+        // মডাল কন্ট্রোল
+        function openNewChatModal() {
+            document.getElementById('new-chat-modal').classList.remove('hidden');
+        }
+
+        function closeNewChatModal() {
+            document.getElementById('new-chat-modal').classList.add('hidden');
+        }
+
+        function startChatFromModal(partnerId) {
+            closeNewChatModal();
+            checkChatLock(partnerId);
+        }
+
+        // চ্যাট লক
+        function checkChatLock(partnerId) {
+            const partner = globalUsersData[partnerId];
+            if(!partner) return;
+            const isLocked = partner.lockedBy && partner.lockedBy[currentUser.uid];
+            targetChatPartner = partnerId;
+
+            if (isLocked) {
+                document.getElementById('pin-modal').classList.remove('hidden');
+            } else {
+                openChat(partnerId);
+            }
+        }
+
+        function verifyPin() {
+            const pinVal = document.getElementById('pin-input').value;
+            db.ref(`users/${currentUser.uid}/pin`).once('value', snap => {
+                const actualPin = snap.val() || "1234";
+                if (pinVal === actualPin) {
+                    document.getElementById('pin-modal').classList.add('hidden');
+                    document.getElementById('pin-input').value = '';
+                    openChat(targetChatPartner);
+                } else {
+                    alert("ভুল পিন নম্বর!");
+                }
+            });
+        }
+
+        function cancelPin() {
+            document.getElementById('pin-modal').classList.add('hidden');
+            document.getElementById('pin-input').value = '';
+        }
+
+        function closeChat() {
+            document.getElementById('chat-screen').classList.add('hidden');
+            activeChatId = null;
+            activePartnerId = null;
+            clearImagePreview();
+        }
+
+        // মেসেজিং হিস্ট্রি লোড
+        function loadChatMessages(chatId) {
+            const messagesContainer = document.getElementById('chat-messages');
+            db.ref(`chats/${chatId}`).on('value', snap => {
+                messagesContainer.innerHTML = '';
+                const messages = snap.val();
+                if (!messages) return;
+
+                Object.keys(messages).forEach(msgId => {
+                    const msg = messages[msgId];
+                    const isMe = msg.senderId === currentUser.uid;
+                    
+                    let mediaHTML = '';
+                    if (msg.imageUrl) {
+                        mediaHTML = `<img src="${msg.imageUrl}" class="rounded mb-2 max-h-40 w-full object-cover">`;
+                    }
+
+                    const msgHTML = `
+                        <div class="flex ${isMe ? 'justify-end' : 'justify-start'}">
+                            <div class="${isMe ? 'bg-primary text-white rounded-tr-none' : 'bg-gray-200 dark:bg-gray-800 dark:text-white rounded-tl-none'} text-sm p-3 rounded-lg max-w-[75%] shadow-sm">
+                                ${mediaHTML}
+                                <p>${msg.text || ''}</p>
+                            </div>
+                        </div>
+                    `;
+                    messagesContainer.innerHTML += msgHTML;
+                });
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            });
+        }
+
+        function setupGlobalMessageListener() {
+            const initialLoadTime = Date.now();
+            
+            db.ref('users').once('value', snap => {
+                const users = snap.val();
+                if (!users) return;
+
+                Object.keys(users).forEach(partnerId => {
+                    if (partnerId === currentUser.uid) return;
+
+                    const chatId = currentUser.uid < partnerId ? `${currentUser.uid}_${partnerId}` : `${partnerId}_${currentUser.uid}`;
+                    
+                    if (activeListeners[chatId]) return;
+                    activeListeners[chatId] = true;
+
+                    db.ref(`chats/${chatId}`).orderByChild('timestamp').startAt(initialLoadTime).on('child_added', snapshot => {
+                        const newMsg = snapshot.val();
+                        if (newMsg && newMsg.senderId !== currentUser.uid) {
+                            if (activeChatId !== chatId || document.hidden) {
+                                triggerWebNotification(newMsg.senderId, newMsg.text || "একটি নতুন ছবি পাঠিয়েছেন");
+                            }
+                        }
+                    });
+                });
+            });
+        }
+
+        function triggerWebNotification(senderId, messageText) {
+            if ("Notification" in window && Notification.permission === "granted") {
+                const sender = globalUsersData[senderId];
+                const name = sender ? sender.name : "Love Bird User";
+                const icon = sender ? sender.photoURL : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop";
+
+                new Notification(name, {
+                    body: messageText,
+                    icon: icon
+                });
+            }
+        }
+
+        // ছবি প্রিভিউ হ্যান্ডেলার
+        function handleChatImageSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                chatImageFile = file;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('image-preview').src = e.target.result;
+                    document.getElementById('image-preview-box').classList.remove('hidden');
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function clearImagePreview() {
+            chatImageFile = null;
+            document.getElementById('chat-image-input').value = '';
+            document.getElementById('image-preview-box').classList.add('hidden');
+        }
+
+        // ইমোজি সাপোর্ট
+        function insertEmoji() {
+            const input = document.getElementById('message-input');
+            const loveEmojis = ["❤️", "💖", "😘", "🌹", "🧸", "🥰", "💌"];
+            const randomEmoji = loveEmojis[Math.floor(Math.random() * loveEmojis.length)];
+            input.value += randomEmoji;
+            input.focus();
+        }
+
+        // লাভ নোটস
+        async function sendLoveNote() {
+            const noteInput = document.getElementById('love-note-input');
+            const text = noteInput.value.trim();
+            if (!text) return;
+
+            await db.ref('love_notes').push({
+                senderName: currentUser.displayName || currentUser.email.split('@')[0],
+                senderId: currentUser.uid,
+                text: text,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            });
+
+            noteInput.value = '';
+            alert("লাভ নোট পাঠানো হয়েছে!");
+        }
+
+        function loadLoveNotes() {
+            db.ref('love_notes').on('value', snap => {
+                const container = document.getElementById('love-notes-list-container');
+                if(!container) return;
+                container.innerHTML = '';
+                const notes = snap.val();
+                if (!notes) return;
+
+                Object.keys(notes).reverse().forEach(key => {
+                    const note = notes[key];
+                    const html = `
+                        <div class="bg-pink-100/50 dark:bg-pink-950/20 p-3 rounded-lg border-l-4 border-pink-400">
+                            <p class="text-xs font-semibold text-primary mb-1">${note.senderName}</p>
+                            <p class="text-sm text-gray-700 dark:text-gray-300 italic">"${note.text}"</p>
+                        </div>
+                    `;
+                    container.innerHTML += html;
+                });
+            });
+        }
+
+        // ডার্ক মোড অন/অফ
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                html.classList.add('light');
+            } else {
+                html.classList.remove('light');
+                html.classList.add('dark');
+            }
+        }
+
+        // ট্যাব স্যুইচিং
+        function switchTab(tabId) {
+            document.getElementById('screen-chat-list').classList.add('hidden');
+            document.getElementById('screen-love-notes').classList.add('hidden');
+            document.getElementById('screen-profile').classList.add('hidden');
+            
+            document.getElementById(`screen-${tabId}`).classList.remove('hidden');
+
+            const buttons = document.querySelectorAll('.tab-btn');
+            buttons.forEach(btn => {
+                btn.classList.remove('text-primary', 'font-semibold');
+                btn.classList.add('text-gray-400');
+            });
+
+            document.getElementById(`btn-${tabId}`).classList.add('text-primary', 'font-semibold');
+            document.getElementById(`btn-${tabId}`).classList.remove('text-gray-400');
+        }
+
+        // পিন সেটিং
+        document.getElementById('pin-setup').addEventListener('change', function() {
+            const pinVal = this.value;
+            if (pinVal.length === 4 && currentUser) {
+                db.ref(`users/${currentUser.uid}`).update({ pin: pinVal });
+                alert("আপনার নতুন পিন কোড সেট করা হয়েছে।");
+            }
+        });
+
+        // লগআউট
+        function logout() {
+            if (currentUser) {
+                db.ref(`users/${currentUser.uid}/status`).set("offline");
+            }
+            auth.signOut();
+        }
+    </script>
+</body>
+</html>
